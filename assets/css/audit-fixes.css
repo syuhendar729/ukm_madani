@@ -194,7 +194,7 @@ body.modal-open .whatsapp-button {
 
 @media (max-width: 1024px) {
     /* The drawer must fully replace—not merely obscure—the underlying page. */
-    .nav-links.mobile,
+    .nav-links.mobile.active,
     .nav-menu.active {
         left: 0 !important;
         max-width: none !important;
