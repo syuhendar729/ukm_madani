@@ -1539,6 +1539,10 @@ $admin_name = $_SESSION['admin_nama'] ?? $_SESSION['admin_username'] ?? 'Admin';
             <li><a href="berita/index.php"><i class="fas fa-newspaper"></i> Berita <span class="badge"><?= $stats['total_berita'] ?></span></a></li>
             <li><a href="artikel/index.php"><i class="fas fa-pen-fancy"></i> Artikel <span class="badge"><?= $stats['total_artikel'] ?></span></a></li>
             <li><a href="galeri/index.php"><i class="fas fa-images"></i> Galeri <span class="badge"><?= $stats['total_galeri'] ?></span></a></li>
+            <li><a href="struktur/index.php"><i class="fas fa-sitemap"></i> Struktur Organisasi
+                <!-- <span class="badge"> -->
+                <!-- <?= $stats['total_galeri'] ?> -->
+                </span></a></li>
             
             <li class="menu-header">User Management</li>
             <li><a href="admin/index.php"><i class="fas fa-user-shield"></i> Admin Users</a></li>
