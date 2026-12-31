@@ -173,6 +173,9 @@ try {
     <meta property="og:image" content="assets/images/logo-madani.png">
     <meta property="og:url" content="<?= (isset($_SERVER['HTTPS']) ? 'https' : 'http') . '://' . $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI'] ?>">
     <meta property="og:type" content="website">
+
+    <!-- canonical for search index -->
+    <link rel="canonical" href="https://madani.my.id/" />
     
     <!-- Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Poppins:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
