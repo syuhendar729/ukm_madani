@@ -5,7 +5,7 @@ header('Content-Type: application/xml; charset=utf-8');
 require_once 'config/database.php';
 require_once 'config/imagekit.php';
 
-$base_url = 'https://madani.ukm.itera.ac.id';
+$base_url = 'https://madani.my.id/';
 
 // Start XML
 echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
@@ -182,8 +182,8 @@ User-agent: Bingbot
 Crawl-delay: 2
 
 # Sitemap locations
-Sitemap: https://madani.ukm.itera.ac.id/sitemap.php
-Sitemap: https://madani.ukm.itera.ac.id/sitemap.xml
+Sitemap: https://madani.my.id//sitemap.php
+Sitemap: https://madani.my.id//sitemap.xml
 
 # Host directive (helps with canonicalization)
-Host: https://madani.ukm.itera.ac.id
+Host: https://madani.my.id/
