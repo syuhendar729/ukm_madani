@@ -2,6 +2,7 @@
 // admin/galeri/create.php - PERBAIKAN LENGKAP
 session_start();
 require_once '../../config/database.php';
+require_once '../../config/imagekit.php';
 
 // Check admin authentication
 if (!isset($_SESSION['admin_id'])) {
@@ -20,6 +21,7 @@ if (isset($_SESSION['last_activity']) && (time() - $_SESSION['last_activity']) >
 $_SESSION['last_activity'] = time();
 
 $admin_name = $_SESSION['admin_nama'] ?? $_SESSION['admin_username'] ?? 'Admin';
+imagekit_ensure_file_id_column($conn, 'galeri', 'cover_file_id', 'cover_image');
 
 // Initialize variables
 $error_message = '';
@@ -81,13 +83,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             
             // Handle cover image upload
             $cover_image = '';
+            $cover_file_id = null;
             if (isset($_FILES['cover_image']) && $_FILES['cover_image']['error'] === UPLOAD_ERR_OK) {
-                $upload_dir = '../../assets/uploads/galeri/';
-                
-                // Create directory if it doesn't exist
-                if (!file_exists($upload_dir)) {
-                    mkdir($upload_dir, 0755, true);
-                }
                 
                 $file_extension = strtolower(pathinfo($_FILES['cover_image']['name'], PATHINFO_EXTENSION));
                 $allowed_extensions = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
@@ -100,20 +97,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new Exception("Ukuran file terlalu besar. Maksimal 5MB.");
                 }
                 
-                $cover_image = 'galeri_' . time() . '_' . uniqid() . '.' . $file_extension;
-                $upload_path = $upload_dir . $cover_image;
-                
-                if (!move_uploaded_file($_FILES['cover_image']['tmp_name'], $upload_path)) {
-                    throw new Exception("Gagal mengupload gambar cover.");
-                }
+                imagekit_resize_temp($_FILES['cover_image']['tmp_name'], $file_extension);
+                $hasil_upload = imagekit_upload(
+                    $_FILES['cover_image']['tmp_name'],
+                    'galeri_' . time() . '_' . uniqid() . '.' . $file_extension,
+                    '/madani/galeri'
+                );
+                $cover_image = $hasil_upload['filePath'];
+                $cover_file_id = $hasil_upload['fileId'];
             }
             
             // Insert into database
-            $sql = "INSERT INTO galeri (judul, slug, deskripsi, kategori, lokasi, tanggal_kegiatan, google_drive_link, total_foto, tags, cover_image, status, created_at, updated_at) 
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())";
+            $sql = "INSERT INTO galeri (judul, slug, deskripsi, kategori, lokasi, tanggal_kegiatan, google_drive_link, total_foto, tags, cover_image, cover_file_id, status, created_at, updated_at) 
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())";
             
             $stmt = $conn->prepare($sql);
-            $stmt->bind_param("sssssssisss", $judul, $slug, $deskripsi, $kategori, $lokasi, $tanggal_kegiatan, $google_drive_link, $total_foto, $tags, $cover_image, $status);
+            $stmt->bind_param("sssssssissss", $judul, $slug, $deskripsi, $kategori, $lokasi, $tanggal_kegiatan, $google_drive_link, $total_foto, $tags, $cover_image, $cover_file_id, $status);
             
             if ($stmt->execute()) {
                 // Log activity
@@ -148,8 +147,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error_message = $e->getMessage();
             
             // Delete uploaded file if database insert failed
-            if (!empty($cover_image) && file_exists($upload_dir . $cover_image)) {
-                unlink($upload_dir . $cover_image);
+            if (!empty($cover_file_id)) {
+                imagekit_delete($cover_file_id);
             }
         }
     }

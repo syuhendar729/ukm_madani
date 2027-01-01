@@ -2,6 +2,7 @@
 // galeri.php
 try {
     require_once 'config/database.php';
+    require_once 'config/imagekit.php';
 } catch (Exception $e) {
     echo "Error: " . $e->getMessage();
     exit;
@@ -35,6 +36,9 @@ function formatTanggalIndonesia($date) {
 function getImagePath($filename, $title = '') {
     if (empty($filename)) {
         return generatePlaceholder($title);
+    }
+    if ($filename[0] === '/' || preg_match('#^https?://#', $filename)) {
+        return imagekit_url($filename, 'galeri');
     }
     
     $path = "assets/uploads/galeri/" . $filename;

@@ -1,6 +1,7 @@
 <?php
 try {
     require_once 'config/database.php';
+    require_once 'config/imagekit.php';
     require_once 'config/sitemap-helper.php'; // Include helper
 } catch (Exception $e) {
     echo "
@@ -59,6 +60,9 @@ function timeAgo($datetime) {
 function getImagePath($filename, $type = 'artikel', $title = '') {
     if (empty($filename)) {
         return generatePlaceholder($type, $title);
+    }
+    if ($filename[0] === '/' || preg_match('#^https?://#', $filename)) {
+        return imagekit_url($filename, $type);
     }
     
     $path = "assets/uploads/{$type}/" . $filename;
@@ -165,7 +169,9 @@ try {
 // Meta tags for SEO
 $meta_title = htmlspecialchars($artikel['judul']) . ' - UKM Madani';
 $meta_description = htmlspecialchars($artikel['excerpt'] ?: substr(strip_tags($artikel['konten']), 0, 160));
-$meta_image = !empty($artikel['gambar']) ? 'https://' . $_SERVER['HTTP_HOST'] . '/' . getImagePath($artikel['gambar'], 'artikel') : '';
+$meta_image_path = !empty($artikel['gambar']) ? getImagePath($artikel['gambar'], 'artikel') : '';
+$meta_image = preg_match('#^https?://#', $meta_image_path) ? $meta_image_path
+    : (strpos($meta_image_path, 'data:') === 0 || $meta_image_path === '' ? '' : 'https://' . $_SERVER['HTTP_HOST'] . '/' . $meta_image_path);
 $canonical_url = 'https://' . $_SERVER['HTTP_HOST'] . '/artikel-detail.php?slug=' . urlencode($artikel['slug']);
 ?>
 

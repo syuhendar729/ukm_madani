@@ -2,6 +2,7 @@
 // admin/berita/edit.php
 session_start();
 require_once '../../config/database.php';
+require_once '../../config/imagekit.php';
 
 // Check admin authentication
 if (!isset($_SESSION['admin_id'])) {
@@ -54,6 +55,10 @@ try {
         $conn->query("ALTER TABLE berita ADD COLUMN gambar VARCHAR(255) NULL AFTER konten");
         $conn->query("ALTER TABLE berita ADD COLUMN gambar_alt VARCHAR(255) NULL AFTER gambar");
     }
+    $check_file_id = $conn->query("SHOW COLUMNS FROM berita LIKE 'gambar_file_id'");
+    if ($check_file_id->num_rows == 0) {
+        $conn->query("ALTER TABLE berita ADD COLUMN gambar_file_id VARCHAR(255) NULL AFTER gambar_alt");
+    }
 } catch (Exception $e) {
     // Ignore errors
 }
@@ -81,18 +86,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         
         $gambar_filename = $berita['gambar']; // Keep existing image
+        $gambar_file_id = $berita['gambar_file_id'] ?? null;
+        $new_file_id = null;
         
         // Handle image upload
         if (isset($_FILES['gambar']) && $_FILES['gambar']['error'] !== UPLOAD_ERR_NO_FILE) {
             if ($_FILES['gambar']['error'] !== UPLOAD_ERR_OK) {
                 throw new Exception('Error saat upload file.');
-            }
-            
-            $upload_dir = '../../assets/uploads/berita/';
-            
-            // Create directory if not exists
-            if (!is_dir($upload_dir)) {
-                mkdir($upload_dir, 0755, true);
             }
             
             $file_info = pathinfo($_FILES['gambar']['name']);
@@ -108,27 +108,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new Exception('Ukuran file terlalu besar! Maksimal 5MB.');
             }
             
-            // Generate unique filename
+            // Resize dulu di file temp supaya storage ImageKit hemat
+            if (function_exists('imagecreatefromjpeg') && in_array($extension, ['jpg', 'jpeg', 'png'])) {
+                resizeImage($_FILES['gambar']['tmp_name'], $_FILES['gambar']['tmp_name'], 1200, 800);
+            }
+            
+            // Upload ke ImageKit, database menyimpan filePath-nya
             $timestamp = date('Y-m-d_H-i-s');
             $random = uniqid();
-            $new_filename = $timestamp . '_' . $random . '.' . $extension;
-            $target_path = $upload_dir . $new_filename;
-            
-            if (!move_uploaded_file($_FILES['gambar']['tmp_name'], $target_path)) {
-                throw new Exception('Gagal mengupload gambar!');
-            }
-            
-            // Delete old image if exists
-            if (!empty($berita['gambar']) && file_exists($upload_dir . $berita['gambar'])) {
-                unlink($upload_dir . $berita['gambar']);
-            }
-            
-            // Optional: resize image if needed
-            if (function_exists('imagecreatefromjpeg') && in_array($extension, ['jpg', 'jpeg', 'png'])) {
-                resizeImage($target_path, $target_path, 1200, 800);
-            }
-            
-            $gambar_filename = $new_filename;
+            $hasil_upload = imagekit_upload(
+                $_FILES['gambar']['tmp_name'],
+                $timestamp . '_' . $random . '.' . $extension,
+                '/madani/berita'
+            );
+            $gambar_filename = $hasil_upload['filePath'];
+            $new_file_id = $hasil_upload['fileId'];
+            $gambar_file_id = $new_file_id;
         }
         
         // Check slug uniqueness (excluding current berita)
@@ -153,8 +148,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $tanggal_publish = ($status === 'published') ? ($berita['tanggal_publish'] ?? date('Y-m-d')) : null;
         
         // Update database
-        $stmt = $conn->prepare("UPDATE berita SET judul = ?, slug = ?, konten = ?, gambar = ?, gambar_alt = ?, penulis = ?, status = ?, tanggal_publish = ?, updated_at = NOW() WHERE id = ?");
-        $stmt->bind_param("ssssssssi", $judul, $slug, $konten, $gambar_filename, $gambar_alt, $penulis, $status, $tanggal_publish, $berita_id);
+        $stmt = $conn->prepare("UPDATE berita SET judul = ?, slug = ?, konten = ?, gambar = ?, gambar_alt = ?, gambar_file_id = ?, penulis = ?, status = ?, tanggal_publish = ?, updated_at = NOW() WHERE id = ?");
+        $stmt->bind_param("sssssssssi", $judul, $slug, $konten, $gambar_filename, $gambar_alt, $gambar_file_id, $penulis, $status, $tanggal_publish, $berita_id);
         
         if ($stmt->execute()) {
             // Log activity
@@ -168,6 +163,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $activity_stmt->execute();
             } catch (Exception $e) {
                 // Ignore if activity_log doesn't exist
+            }
+            
+            // Hapus gambar lama setelah update berhasil
+            if (!empty($new_file_id)) {
+                if (!empty($berita['gambar_file_id'])) {
+                    imagekit_delete($berita['gambar_file_id']);
+                } elseif (!empty($berita['gambar']) && $berita['gambar'][0] !== '/' && file_exists('../../assets/uploads/berita/' . $berita['gambar'])) {
+                    unlink('../../assets/uploads/berita/' . $berita['gambar']);
+                }
             }
             
             $_SESSION['success_message'] = "Berita berhasil diperbarui!";
@@ -187,8 +191,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = $e->getMessage();
         
         // Delete uploaded image if update failed
-        if (!empty($new_filename) && file_exists($upload_dir . $new_filename)) {
-            unlink($upload_dir . $new_filename);
+        if (!empty($new_file_id)) {
+            imagekit_delete($new_file_id);
         }
     }
 }
@@ -1077,7 +1081,7 @@ $admin_initial = strtoupper(substr($admin_name, 0, 1));
                                 <?php if (!empty($berita['gambar'])): ?>
                                     <!-- Current Image -->
                                     <div class="current-image" id="currentImage">
-                                        <img src="../../assets/uploads/berita/<?= htmlspecialchars($berita['gambar']) ?>" 
+                                        <img src="<?= htmlspecialchars(imagekit_url($berita['gambar'], 'berita', '../../')) ?>" 
                                              alt="<?= htmlspecialchars($berita['gambar_alt']) ?>">
                                         <div class="current-image-info">
                                             <strong>Gambar saat ini:</strong> <?= htmlspecialchars($berita['gambar']) ?>
@@ -1320,6 +1324,7 @@ $admin_initial = strtoupper(substr($admin_name, 0, 1));
             
             const files = e.dataTransfer.files;
             if (files.length > 0) {
+                imageInput.files = files;
                 handleImageUpload(files[0]);
             }
         });

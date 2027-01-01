@@ -3,6 +3,7 @@
 header('Content-Type: application/xml; charset=utf-8');
 
 require_once 'config/database.php';
+require_once 'config/imagekit.php';
 
 $base_url = 'https://madani.ukm.itera.ac.id';
 
@@ -76,7 +77,7 @@ try {
         
         // Add image if exists
         if (!empty($artikel['gambar'])) {
-            $image_url = $base_url . '/assets/uploads/artikel/' . $artikel['gambar'];
+            $image_url = imagekit_url($artikel['gambar'], 'artikel', $base_url . '/');
             echo "    <image:image>\n";
             echo "      <image:loc>{$image_url}</image:loc>\n";
             echo "      <image:title>" . htmlspecialchars($artikel['judul']) . "</image:title>\n";
@@ -125,7 +126,7 @@ try {
         
         // Add image if exists
         if (!empty($berita['gambar'])) {
-            $image_url = $base_url . '/assets/uploads/berita/' . $berita['gambar'];
+            $image_url = imagekit_url($berita['gambar'], 'berita', $base_url . '/');
             echo "    <image:image>\n";
             echo "      <image:loc>{$image_url}</image:loc>\n";
             echo "      <image:title>" . htmlspecialchars($berita['judul']) . "</image:title>\n";

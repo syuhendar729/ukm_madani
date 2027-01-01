@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once '../../config/database.php';
+require_once '../../config/imagekit.php';
 
 // Check admin authentication - gunakan satu metode saja
 if (!isset($_SESSION['admin_id'])) {
@@ -19,6 +20,7 @@ if (isset($_SESSION['last_activity']) && (time() - $_SESSION['last_activity']) >
 $_SESSION['last_activity'] = time();
 
 $admin_name = $_SESSION['admin_nama'] ?? $_SESSION['admin_username'] ?? 'Admin';
+imagekit_ensure_file_id_column($conn, 'artikel', 'gambar_file_id', 'gambar_alt');
 
 // Get categories
 $categories = [];
@@ -49,16 +51,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         
         $gambar = null;
         $gambar_alt = null;
+        $gambar_file_id = null;
         
         // Handle image upload (simplified - only to artikel table)
         if (isset($_FILES['gambar']) && $_FILES['gambar']['error'] === UPLOAD_ERR_OK) {
-            $upload_dir = '../../assets/uploads/artikel/';
-            
-            // Create directory if not exists
-            if (!is_dir($upload_dir)) {
-                mkdir($upload_dir, 0755, true);
-            }
-            
             $file_info = pathinfo($_FILES['gambar']['name']);
             $extension = strtolower($file_info['extension']);
             $allowed_extensions = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
@@ -69,15 +65,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new Exception("Ukuran file terlalu besar. Maksimal 5MB.");
                 }
                 
-                $new_filename = date('Y-m-d_H-i-s_') . uniqid() . '.' . $extension;
-                $file_path = $upload_dir . $new_filename;
-                
-                if (move_uploaded_file($_FILES['gambar']['tmp_name'], $file_path)) {
-                    $gambar = $new_filename;
-                    $gambar_alt = $_POST['gambar_alt'] ?? $judul;
-                } else {
-                    throw new Exception("Gagal mengupload gambar.");
-                }
+                imagekit_resize_temp($_FILES['gambar']['tmp_name'], $extension);
+                $hasil_upload = imagekit_upload(
+                    $_FILES['gambar']['tmp_name'],
+                    date('Y-m-d_H-i-s_') . uniqid() . '.' . $extension,
+                    '/madani/artikel'
+                );
+                $gambar = $hasil_upload['filePath'];
+                $gambar_file_id = $hasil_upload['fileId'];
+                $gambar_alt = $_POST['gambar_alt'] ?? $judul;
             } else {
                 throw new Exception("Format file tidak didukung. Gunakan JPG, PNG, WEBP, atau GIF.");
             }
@@ -99,8 +95,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         
         // Insert article (without media_id)
-        $stmt = $conn->prepare("INSERT INTO artikel (judul, slug, konten, gambar, gambar_alt, penulis, kategori, tags, excerpt, featured, tanggal_publish, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())");
-        $stmt->bind_param("ssssssssssss", $judul, $slug, $konten, $gambar, $gambar_alt, $penulis, $kategori, $tags, $excerpt, $featured, $tanggal_publish, $status);
+        $stmt = $conn->prepare("INSERT INTO artikel (judul, slug, konten, gambar, gambar_alt, gambar_file_id, penulis, kategori, tags, excerpt, featured, tanggal_publish, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())");
+        $stmt->bind_param("sssssssssssss", $judul, $slug, $konten, $gambar, $gambar_alt, $gambar_file_id, $penulis, $kategori, $tags, $excerpt, $featured, $tanggal_publish, $status);
         
         if ($stmt->execute()) {
             $artikel_id = $conn->insert_id;
@@ -126,8 +122,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error_message = $e->getMessage();
         
         // Delete uploaded file if database insert failed
-        if (!empty($gambar) && file_exists($upload_dir . $gambar)) {
-            unlink($upload_dir . $gambar);
+        if (!empty($gambar_file_id)) {
+            imagekit_delete($gambar_file_id);
         }
     }
 }
@@ -1143,6 +1139,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             
             const files = e.dataTransfer.files;
             if (files.length > 0) {
+                imageInput.files = files;
                 handleImageUpload(files[0]);
             }
         });

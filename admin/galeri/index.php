@@ -2,6 +2,7 @@
 // admin/struktur/tambah.php
 session_start();
 require_once '../../config/database.php';
+require_once '../../config/imagekit.php';
 
 // Check admin authentication - gunakan satu metode saja
 if (!isset($_SESSION['admin_id'])) {
@@ -20,6 +21,7 @@ if (isset($_SESSION['last_activity']) && (time() - $_SESSION['last_activity']) >
 $_SESSION['last_activity'] = time();
 
 $admin_name = $_SESSION['admin_nama'] ?? $_SESSION['admin_username'] ?? 'Admin';
+imagekit_ensure_file_id_column($conn, 'galeri', 'cover_file_id', 'cover_image');
 
 // Initialize variables
 $search = $_GET['search'] ?? '';
@@ -49,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
             case 'delete':
                 // STEP 1: Get images to delete first
-                $stmt = $conn->prepare("SELECT id, judul, cover_image FROM galeri WHERE id IN ($ids_placeholder)");
+                $stmt = $conn->prepare("SELECT id, judul, cover_image, cover_file_id FROM galeri WHERE id IN ($ids_placeholder)");
                 $stmt->bind_param(str_repeat('i', count($selected_ids)), ...$selected_ids);
                 $stmt->execute();
                 $result = $stmt->get_result();
@@ -58,7 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $titles_to_delete = [];
                 while ($row = $result->fetch_assoc()) {
                     if (!empty($row['cover_image'])) {
-                        $images_to_delete[] = $row['cover_image'];
+                        $images_to_delete[] = $row;
                     }
                     $titles_to_delete[] = $row['judul'];
                 }
@@ -73,12 +75,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     // STEP 3: Delete image files
                     $files_deleted = 0;
                     foreach ($images_to_delete as $image) {
-                        $image_path = '../../assets/uploads/galeri/' . $image;
-                        if (file_exists($image_path)) {
-                            if (unlink($image_path)) {
+                        if (!empty($image['cover_file_id'])) {
+                            if (imagekit_delete($image['cover_file_id'])) {
                                 $files_deleted++;
-                            } else {
-                                error_log("Failed to delete image file: " . $image_path);
+                            }
+                        } elseif ($image['cover_image'][0] !== '/') {
+                            $image_path = '../../assets/uploads/galeri/' . $image['cover_image'];
+                            if (file_exists($image_path)) {
+                                if (unlink($image_path)) {
+                                    $files_deleted++;
+                                } else {
+                                    error_log("Failed to delete image file: " . $image_path);
+                                }
                             }
                         }
                     }
@@ -1067,8 +1075,8 @@ $admin_name = $_SESSION['admin_nama'] ?? $_SESSION['admin_username'] ?? 'Admin';
                 <?php foreach ($galeri_items as $item): ?>
                     <div class="gallery-card" data-id="<?= $item['id'] ?>">
                         <div class="card-image">
-                            <?php if (!empty($item['cover_image']) && file_exists('../../assets/uploads/galeri/' . $item['cover_image'])): ?>
-                                <img src="../../assets/uploads/galeri/<?= htmlspecialchars($item['cover_image']) ?>" 
+                            <?php if (!empty($item['cover_image']) && ($item['cover_image'][0] === '/' || preg_match('#^https?://#', $item['cover_image']) || file_exists('../../assets/uploads/galeri/' . $item['cover_image']))): ?>
+                                <img src="<?= htmlspecialchars(imagekit_url($item['cover_image'], 'galeri', '../../')) ?>" 
                                      alt="<?= htmlspecialchars($item['judul']) ?>" loading="lazy">
                             <?php else: ?>
                                 <div class="no-image">

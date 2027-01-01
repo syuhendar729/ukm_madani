@@ -1,6 +1,7 @@
 <?php
 try {
     require_once 'config/database.php';
+    require_once 'config/imagekit.php';
 } catch (Exception $e) {
     echo "
     <div style='font-family: Arial; padding: 20px; background: #f8f9fa; margin: 20px;'>
@@ -58,6 +59,9 @@ function timeAgo($datetime) {
 function getImagePath($filename, $type = 'berita', $title = '') {
     if (empty($filename)) {
         return generatePlaceholder($type, $title);
+    }
+    if ($filename[0] === '/' || preg_match('#^https?://#', $filename)) {
+        return imagekit_url($filename, $type);
     }
     
     $path = "assets/uploads/{$type}/" . $filename;
@@ -151,7 +155,9 @@ try {
 // Meta tags for SEO
 $meta_title = htmlspecialchars($berita['judul']) . ' - UKM Madani';
 $meta_description = htmlspecialchars(substr(strip_tags($berita['konten']), 0, 160));
-$meta_image = !empty($berita['gambar']) ? 'https://' . $_SERVER['HTTP_HOST'] . '/' . getImagePath($berita['gambar'], 'berita') : '';
+$meta_image_path = !empty($berita['gambar']) ? getImagePath($berita['gambar'], 'berita') : '';
+$meta_image = preg_match('#^https?://#', $meta_image_path) ? $meta_image_path
+    : (strpos($meta_image_path, 'data:') === 0 || $meta_image_path === '' ? '' : 'https://' . $_SERVER['HTTP_HOST'] . '/' . $meta_image_path);
 $canonical_url = 'https://' . $_SERVER['HTTP_HOST'] . '/berita-detail.php?slug=' . urlencode($berita['slug']);
 ?>
 

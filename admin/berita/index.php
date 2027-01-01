@@ -2,6 +2,7 @@
 // admin/struktur/tambah.php
 session_start();
 require_once '../../config/database.php';
+require_once '../../config/imagekit.php';
 
 // Check admin authentication - gunakan satu metode saja
 if (!isset($_SESSION['admin_id'])) {
@@ -20,6 +21,16 @@ if (isset($_SESSION['last_activity']) && (time() - $_SESSION['last_activity']) >
 $_SESSION['last_activity'] = time();
 
 $admin_name = $_SESSION['admin_nama'] ?? $_SESSION['admin_username'] ?? 'Admin';
+
+// Pastikan kolom fileId ImageKit ada (dibuat sekali, sesudah itu tidak berubah)
+try {
+    $check_file_id = $conn->query("SHOW COLUMNS FROM berita LIKE 'gambar_file_id'");
+    if ($check_file_id->num_rows == 0) {
+        $conn->query("ALTER TABLE berita ADD COLUMN gambar_file_id VARCHAR(255) NULL AFTER gambar_alt");
+    }
+} catch (Exception $e) {
+    // Ignore errors
+}
 
 // Get success message from session
 $success_message = $_SESSION['success_message'] ?? '';
@@ -46,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             switch ($action) {
                 case 'delete':
                     // Get images to delete
-                    $stmt = $conn->prepare("SELECT gambar FROM berita WHERE id IN ($ids_placeholder)");
+                    $stmt = $conn->prepare("SELECT gambar, gambar_file_id FROM berita WHERE id IN ($ids_placeholder)");
                     $stmt->bind_param(str_repeat('i', count($selected_ids)), ...$selected_ids);
                     $stmt->execute();
                     $result = $stmt->get_result();
@@ -54,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $images_to_delete = [];
                     while ($row = $result->fetch_assoc()) {
                         if (!empty($row['gambar'])) {
-                            $images_to_delete[] = $row['gambar'];
+                            $images_to_delete[] = $row;
                         }
                     }
                     
@@ -65,9 +76,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     
                     // Delete image files
                     foreach ($images_to_delete as $image) {
-                        $image_path = '../../assets/uploads/berita/' . $image;
-                        if (file_exists($image_path)) {
-                            unlink($image_path);
+                        if (!empty($image['gambar_file_id'])) {
+                            imagekit_delete($image['gambar_file_id']);
+                        } elseif ($image['gambar'][0] !== '/') {
+                            $image_path = '../../assets/uploads/berita/' . $image['gambar'];
+                            if (file_exists($image_path)) {
+                                unlink($image_path);
+                            }
                         }
                     }
                     
@@ -956,8 +971,8 @@ $admin_name = $_SESSION['admin_nama'] ?? $_SESSION['admin_username'] ?? 'Admin';
                 <?php foreach ($berita_items as $item): ?>
                     <div class="news-card" data-id="<?= $item['id'] ?>">
                         <div class="card-image">
-                            <?php if (!empty($item['gambar']) && file_exists('../../assets/uploads/berita/' . $item['gambar'])): ?>
-                                <img src="../../assets/uploads/berita/<?= htmlspecialchars($item['gambar']) ?>" 
+                            <?php if (!empty($item['gambar']) && ($item['gambar'][0] === '/' || preg_match('#^https?://#', $item['gambar']) || file_exists('../../assets/uploads/berita/' . $item['gambar']))): ?>
+                                <img src="<?= htmlspecialchars(imagekit_url($item['gambar'], 'berita', '../../')) ?>" 
                                      alt="<?= htmlspecialchars($item['gambar_alt'] ?? $item['judul']) ?>" loading="lazy">
                             <?php else: ?>
                                 <div class="no-image">

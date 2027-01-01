@@ -2,6 +2,7 @@
 // berita.php
 try {
     require_once 'config/database.php';
+    require_once 'config/imagekit.php';
 } catch (Exception $e) {
     echo "Error: " . $e->getMessage();
     exit;
@@ -50,6 +51,11 @@ function getImagePath($filename, $media_id = null, $title = '') {
         } catch (Exception $e) {
             error_log("Error fetching media: " . $e->getMessage());
         }
+    }
+    
+    // Gambar ImageKit: filePath diawali / atau URL penuh
+    if (!empty($filename) && ($filename[0] === '/' || preg_match('#^https?://#', $filename))) {
+        return imagekit_url($filename, 'berita');
     }
     
     // Fallback ke filename biasa

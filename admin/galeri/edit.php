@@ -2,6 +2,7 @@
 // admin/galeri/edit.php
 session_start();
 require_once '../../config/database.php';
+require_once '../../config/imagekit.php';
 
 // Check admin authentication
 if (!isset($_SESSION['admin_id'])) {
@@ -20,6 +21,7 @@ if (isset($_SESSION['last_activity']) && (time() - $_SESSION['last_activity']) >
 $_SESSION['last_activity'] = time();
 
 $admin_name = $_SESSION['admin_nama'] ?? $_SESSION['admin_username'] ?? 'Admin';
+imagekit_ensure_file_id_column($conn, 'galeri', 'cover_file_id', 'cover_image');
 
 // Get galeri ID
 $galeri_id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
@@ -96,13 +98,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             
             // Handle cover image upload
             $cover_image = $galeri['cover_image']; // Keep existing image
+            $cover_file_id = $galeri['cover_file_id'] ?? null;
+            $new_file_id = null;
             if (isset($_FILES['cover_image']) && $_FILES['cover_image']['error'] === UPLOAD_ERR_OK) {
-                $upload_dir = '../../assets/uploads/galeri/';
-                
-                // Create directory if it doesn't exist
-                if (!file_exists($upload_dir)) {
-                    mkdir($upload_dir, 0755, true);
-                }
                 
                 $file_extension = strtolower(pathinfo($_FILES['cover_image']['name'], PATHINFO_EXTENSION));
                 $allowed_extensions = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
@@ -115,26 +113,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new Exception("Ukuran file terlalu besar. Maksimal 5MB.");
                 }
                 
-                $new_cover_image = 'galeri_' . time() . '_' . uniqid() . '.' . $file_extension;
-                $upload_path = $upload_dir . $new_cover_image;
-                
-                if (!move_uploaded_file($_FILES['cover_image']['tmp_name'], $upload_path)) {
-                    throw new Exception("Gagal mengupload gambar cover.");
-                }
-                
-                // Delete old image if exists
-                if (!empty($galeri['cover_image']) && file_exists($upload_dir . $galeri['cover_image'])) {
-                    unlink($upload_dir . $galeri['cover_image']);
-                }
-                
-                $cover_image = $new_cover_image;
+                imagekit_resize_temp($_FILES['cover_image']['tmp_name'], $file_extension);
+                $hasil_upload = imagekit_upload(
+                    $_FILES['cover_image']['tmp_name'],
+                    'galeri_' . time() . '_' . uniqid() . '.' . $file_extension,
+                    '/madani/galeri'
+                );
+                $cover_image = $hasil_upload['filePath'];
+                $new_file_id = $hasil_upload['fileId'];
+                $cover_file_id = $new_file_id;
             }
             
             // Update database
-            $sql = "UPDATE galeri SET judul = ?, slug = ?, deskripsi = ?, kategori = ?, lokasi = ?, tanggal_kegiatan = ?, google_drive_link = ?, total_foto = ?, tags = ?, cover_image = ?, status = ?, updated_at = NOW() WHERE id = ?";
+            $sql = "UPDATE galeri SET judul = ?, slug = ?, deskripsi = ?, kategori = ?, lokasi = ?, tanggal_kegiatan = ?, google_drive_link = ?, total_foto = ?, tags = ?, cover_image = ?, cover_file_id = ?, status = ?, updated_at = NOW() WHERE id = ?";
             
             $stmt = $conn->prepare($sql);
-            $stmt->bind_param("sssssssisssi", $judul, $slug, $deskripsi, $kategori, $lokasi, $tanggal_kegiatan, $google_drive_link, $total_foto, $tags, $cover_image, $status, $galeri_id);
+            $stmt->bind_param("sssssssissssi", $judul, $slug, $deskripsi, $kategori, $lokasi, $tanggal_kegiatan, $google_drive_link, $total_foto, $tags, $cover_image, $cover_file_id, $status, $galeri_id);
             
             if ($stmt->execute()) {
                 // Log activity
@@ -147,6 +141,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $activity_stmt->execute();
                 } catch (Exception $e) {
                     // Ignore if activity_log doesn't exist
+                }
+                
+                // Hapus gambar lama setelah update berhasil
+                if (!empty($new_file_id)) {
+                    if (!empty($galeri['cover_file_id'])) {
+                        imagekit_delete($galeri['cover_file_id']);
+                    } elseif (!empty($galeri['cover_image']) && $galeri['cover_image'][0] !== '/' && file_exists('../../assets/uploads/galeri/' . $galeri['cover_image'])) {
+                        unlink('../../assets/uploads/galeri/' . $galeri['cover_image']);
+                    }
                 }
                 
                 $_SESSION['success_message'] = "Dokumentasi berhasil diperbarui!";
@@ -166,8 +169,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error_message = $e->getMessage();
             
             // Delete uploaded file if update failed
-            if (!empty($new_cover_image) && file_exists($upload_dir . $new_cover_image)) {
-                unlink($upload_dir . $new_cover_image);
+            if (!empty($new_file_id)) {
+                imagekit_delete($new_file_id);
             }
         }
     }
@@ -894,7 +897,7 @@ try {
                     <?php if (!empty($galeri['cover_image'])): ?>
                         <!-- Current Image -->
                         <div class="current-image" id="currentImage">
-                            <img src="../../assets/uploads/galeri/<?= htmlspecialchars($galeri['cover_image']) ?>" 
+                            <img src="<?= htmlspecialchars(imagekit_url($galeri['cover_image'], 'galeri', '../../')) ?>" 
                                  alt="<?= htmlspecialchars($galeri['judul']) ?>">
                             <div class="current-image-info">
                                 <strong>Gambar saat ini:</strong> <?= htmlspecialchars($galeri['cover_image']) ?>

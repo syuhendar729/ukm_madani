@@ -2,6 +2,7 @@
 // admin/struktur/tambah.php
 session_start();
 require_once '../../config/database.php';
+require_once '../../config/imagekit.php';
 
 // Check admin authentication - gunakan satu metode saja
 if (!isset($_SESSION['admin_id'])) {
@@ -26,6 +27,10 @@ try {
     if ($check_columns->num_rows == 0) {
         $conn->query("ALTER TABLE berita ADD COLUMN gambar VARCHAR(255) NULL AFTER konten");
         $conn->query("ALTER TABLE berita ADD COLUMN gambar_alt VARCHAR(255) NULL AFTER gambar");
+    }
+    $check_file_id = $conn->query("SHOW COLUMNS FROM berita LIKE 'gambar_file_id'");
+    if ($check_file_id->num_rows == 0) {
+        $conn->query("ALTER TABLE berita ADD COLUMN gambar_file_id VARCHAR(255) NULL AFTER gambar_alt");
     }
 } catch (Exception $e) {
     // Ignore errors
@@ -53,18 +58,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         
         $gambar_filename = null;
+        $gambar_file_id = null;
         
         // Handle image upload (simplified)
         if (isset($_FILES['gambar']) && $_FILES['gambar']['error'] !== UPLOAD_ERR_NO_FILE) {
             if ($_FILES['gambar']['error'] !== UPLOAD_ERR_OK) {
                 throw new Exception('Error saat upload file.');
-            }
-            
-            $upload_dir = '../../assets/uploads/berita/';
-            
-            // Create directory if not exists
-            if (!is_dir($upload_dir)) {
-                mkdir($upload_dir, 0755, true);
             }
             
             $file_info = pathinfo($_FILES['gambar']['name']);
@@ -80,20 +79,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new Exception('Ukuran file terlalu besar! Maksimal 5MB.');
             }
             
-            // Generate unique filename
+            // Resize dulu di file temp supaya storage ImageKit hemat
+            if (function_exists('imagecreatefromjpeg') && in_array($extension, ['jpg', 'jpeg', 'png'])) {
+                resizeImage($_FILES['gambar']['tmp_name'], $_FILES['gambar']['tmp_name'], 1200, 800);
+            }
+            
+            // Upload ke ImageKit, database menyimpan filePath-nya
             $timestamp = date('Y-m-d_H-i-s');
             $random = uniqid();
-            $gambar_filename = $timestamp . '_' . $random . '.' . $extension;
-            $target_path = $upload_dir . $gambar_filename;
-            
-            if (!move_uploaded_file($_FILES['gambar']['tmp_name'], $target_path)) {
-                throw new Exception('Gagal mengupload gambar!');
-            }
-            
-            // Optional: resize image if needed
-            if (function_exists('imagecreatefromjpeg') && in_array($extension, ['jpg', 'jpeg', 'png'])) {
-                resizeImage($target_path, $target_path, 1200, 800);
-            }
+            $hasil_upload = imagekit_upload(
+                $_FILES['gambar']['tmp_name'],
+                $timestamp . '_' . $random . '.' . $extension,
+                '/madani/berita'
+            );
+            $gambar_filename = $hasil_upload['filePath'];
+            $gambar_file_id = $hasil_upload['fileId'];
         }
         
         // Check slug uniqueness
@@ -118,8 +118,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $tanggal_publish = ($status === 'published') ? date('Y-m-d') : null;
         
         // Insert to database
-        $stmt = $conn->prepare("INSERT INTO berita (judul, slug, konten, gambar, gambar_alt, penulis, status, tanggal_publish, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())");
-        $stmt->bind_param("ssssssss", $judul, $slug, $konten, $gambar_filename, $gambar_alt, $penulis, $status, $tanggal_publish);
+        $stmt = $conn->prepare("INSERT INTO berita (judul, slug, konten, gambar, gambar_alt, gambar_file_id, penulis, status, tanggal_publish, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())");
+        $stmt->bind_param("sssssssss", $judul, $slug, $konten, $gambar_filename, $gambar_alt, $gambar_file_id, $penulis, $status, $tanggal_publish);
         
         if ($stmt->execute()) {
             // Log activity
@@ -152,8 +152,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = $e->getMessage();
         
         // Delete uploaded image if insert failed
-        if (!empty($gambar_filename) && file_exists($upload_dir . $gambar_filename)) {
-            unlink($upload_dir . $gambar_filename);
+        if (!empty($gambar_file_id)) {
+            imagekit_delete($gambar_file_id);
         }
     }
 }
@@ -1170,6 +1170,7 @@ $default_penulis = $_SESSION['admin_nama'] ?? $_SESSION['admin_username'] ?? '';
             
             const files = e.dataTransfer.files;
             if (files.length > 0) {
+                imageInput.files = files;
                 handleImageUpload(files[0]);
             }
         });

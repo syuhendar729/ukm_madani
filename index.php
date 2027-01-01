@@ -1,6 +1,7 @@
 <?php
 try {
     require_once 'config/database.php';
+    require_once 'config/imagekit.php';
 } catch (Exception $e) {
     echo "
     <div style='font-family: Arial; padding: 20px; background: #f8f9fa; margin: 20px;'>
@@ -39,6 +40,9 @@ function formatTanggalIndonesia($date) {
 function getImagePath($filename, $type = 'berita', $title = '') {
     if (empty($filename)) {
         return generatePlaceholder($type, $title);
+    }
+    if ($filename[0] === '/' || preg_match('#^https?://#', $filename)) {
+        return imagekit_url($filename, $type);
     }
     
     $path = "assets/uploads/{$type}/" . $filename;
@@ -173,7 +177,7 @@ try {
     <meta property="og:image" content="assets/images/logo-madani.png">
     <meta property="og:url" content="<?= (isset($_SERVER['HTTPS']) ? 'https' : 'http') . '://' . $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI'] ?>">
     <meta property="og:type" content="website">
-
+    
     <!-- canonical for search index -->
     <link rel="canonical" href="https://madani.my.id/" />
     

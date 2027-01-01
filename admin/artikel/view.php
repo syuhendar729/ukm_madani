@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once '../../config/database.php';
+require_once '../../config/imagekit.php';
 
 // Check admin authentication
 if (!isset($_SESSION['admin_id'])) {
@@ -84,13 +85,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     
                 case 'delete':
                     // Delete image file if exists
-                    $img_stmt = $conn->prepare("SELECT gambar FROM artikel WHERE id = ?");
+                    imagekit_ensure_file_id_column($conn, 'artikel', 'gambar_file_id', 'gambar_alt');
+                    $img_stmt = $conn->prepare("SELECT gambar, gambar_file_id FROM artikel WHERE id = ?");
                     $img_stmt->bind_param("i", $artikel_id);
                     $img_stmt->execute();
                     $img_result = $img_stmt->get_result();
                     $img_data = $img_result->fetch_assoc();
                     
-                    if ($img_data && $img_data['gambar']) {
+                    if ($img_data && !empty($img_data['gambar_file_id'])) {
+                        imagekit_delete($img_data['gambar_file_id']);
+                    } elseif ($img_data && $img_data['gambar'] && $img_data['gambar'][0] !== '/') {
                         $image_path = '../../assets/uploads/artikel/' . $img_data['gambar'];
                         if (file_exists($image_path)) {
                             unlink($image_path);
@@ -919,7 +923,7 @@ function estimateReadingTime($content) {
                 <!-- Hero Section -->
                 <div class="article-hero">
                     <?php if (!empty($artikel['gambar'])): ?>
-                        <img src="../../assets/uploads/artikel/<?= htmlspecialchars($artikel['gambar']) ?>" 
+                        <img src="<?= htmlspecialchars(imagekit_url($artikel['gambar'], 'artikel', '../../')) ?>" 
                              alt="<?= htmlspecialchars($artikel['gambar_alt'] ?? $artikel['judul']) ?>">
                     <?php else: ?>
                         <div class="no-image">
