@@ -2645,7 +2645,7 @@ try {
             
             <div class="footer-bottom">
                 <div class="footer-bottom-content">
-                    <p>&copy; 2025 UKM Madani ITERA. All rights reserved. Created with ❤️ by Madani Web Division</p>
+                    <p>&copy; 2027 UKM Madani ITERA. All rights reserved. Created with ❤️ by Madani Web Division</p>
                 </div>
             </div>
         </div>
