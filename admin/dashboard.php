@@ -31,6 +31,7 @@ $stats = [
     'total_berita' => 0,
     'total_artikel' => 0,
     'total_galeri' => 0,
+    'total_pengurus' => 0,
     'total_users' => 0,
     'berita_published' => 0,
     'berita_draft' => 0,
@@ -67,6 +68,15 @@ try {
         $result = $conn->query("SELECT COUNT(*) as total FROM galeri");
         if ($result) {
             $stats['total_galeri'] = $result->fetch_assoc()['total'];
+        }
+    }
+    
+    // Total pengurus struktur organisasi - tabelnya mungkin belum dibuat
+    $table_check = $conn->query("SHOW TABLES LIKE 'organisasi_pengurus'");
+    if ($table_check && $table_check->num_rows > 0) {
+        $result = $conn->query("SELECT COUNT(*) as total FROM organisasi_pengurus WHERE is_aktif = 1");
+        if ($result) {
+            $stats['total_pengurus'] = $result->fetch_assoc()['total'];
         }
     }
     
@@ -1539,10 +1549,8 @@ $admin_name = $_SESSION['admin_nama'] ?? $_SESSION['admin_username'] ?? 'Admin';
             <li><a href="berita/index.php"><i class="fas fa-newspaper"></i> Berita <span class="badge"><?= $stats['total_berita'] ?></span></a></li>
             <li><a href="artikel/index.php"><i class="fas fa-pen-fancy"></i> Artikel <span class="badge"><?= $stats['total_artikel'] ?></span></a></li>
             <li><a href="galeri/index.php"><i class="fas fa-images"></i> Galeri <span class="badge"><?= $stats['total_galeri'] ?></span></a></li>
-            <li><a href="struktur/index.php"><i class="fas fa-sitemap"></i> Struktur Organisasi
-                <!-- <span class="badge"> -->
-                <!-- <?= $stats['total_galeri'] ?> -->
-                </span></a></li>
+            <li><a href="struktur/index.php"><i class="fas fa-sitemap"></i> Struktur Organisasi <span class="badge"><?= $stats['total_pengurus'] ?></span></a></li>
+            <li><a href="donasi/index.php"><i class="fas fa-hand-holding-heart"></i> Donasi / Infaq</a></li>
             
             <li class="menu-header">User Management</li>
             <li><a href="admin/index.php"><i class="fas fa-user-shield"></i> Admin Users</a></li>

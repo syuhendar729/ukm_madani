@@ -2,6 +2,7 @@
 try {
     require_once 'config/database.php';
     require_once 'config/imagekit.php';
+    require_once 'config/donasi.php';
 } catch (Exception $e) {
     echo "
     <div style='font-family: Arial; padding: 20px; background: #f8f9fa; margin: 20px;'>
@@ -177,9 +178,6 @@ try {
     <meta property="og:image" content="assets/images/logo-madani.png">
     <meta property="og:url" content="<?= (isset($_SERVER['HTTPS']) ? 'https' : 'http') . '://' . $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI'] ?>">
     <meta property="og:type" content="website">
-    
-    <!-- canonical for search index -->
-    <link rel="canonical" href="https://madani.my.id/" />
     
     <!-- Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Poppins:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -2446,6 +2444,7 @@ try {
         </div>
     </section>
 
+<?php $donasi = donasi_ambil($conn ?? null); ?>
 <!-- Donation Section -->
     <section id="donation" class="section bg-light">
         <div class="container">
@@ -2460,39 +2459,43 @@ try {
                 <div class="donation-info slide-in-right">
                     <div class="info-header">
                         <h3>Informasi Rekening</h3>
-                        <p>Transfer ke salah satu rekening berikut:</p>
+                        <p>Transfer ke salah satu rekening berikut</p>
                     </div>
 
-                    <p class="qris-status"><i class="fas fa-info-circle"></i> QRIS belum ditampilkan karena aset QRIS resmi yang tervalidasi belum tersedia. Silakan gunakan transfer rekening berikut dan lakukan konfirmasi.</p>
+                    <?php if (!empty($donasi['qris'])): ?>
+                    <div class="qris-section">
+                        <!-- <h4><i class="fas fa-qrcode"></i> Scan QRIS</h4> -->
+                        <?php foreach ($donasi['qris'] as $qris): ?>
+                        <div class="qris-container">
+                            <img src="<?= htmlspecialchars(imagekit_url($qris['gambar'], 'donasi')) ?>"
+                                 alt="QRIS <?= htmlspecialchars($qris['nama']) ?>"
+                                 style="max-width:480px;width:100%;height:auto;border-radius:10px;background:#fff;padding:8px;">
+                            <p class="qris-text"><?= htmlspecialchars($qris['nama']) ?><?= !empty($qris['atas_nama']) ? ' a.n. ' . htmlspecialchars($qris['atas_nama']) : '' ?></p>
+                        </div>
+                        <?php endforeach; ?>
+                    </div>
+                    <?php else: ?>
+                    <!-- <p class="qris-status"><i class="fas fa-info-circle"></i> QRIS belum ditampilkan karena aset QRIS resmi yang tervalidasi belum tersedia. Silakan gunakan transfer rekening berikut dan lakukan konfirmasi.</p> -->
+                    <?php endif; ?>
                     
                     <div class="bank-accounts">
+                        <?php foreach ($donasi['bank'] as $rekening): ?>
                         <div class="bank-item">
                             <div class="bank-logo">
                                 <i class="fas fa-university" style="color: #0066cc;"></i>
                             </div>
                             <div class="bank-details">
-                                <h4>Bank BRI</h4>
-                                <p class="account-number">3267 0105 1866 539</p>
-                                <p class="account-name">a.n. Dewi Hotimatur Romdoni</p>
+                                <h4><?= htmlspecialchars($rekening['nama']) ?></h4>
+                                <p class="account-number"><?= htmlspecialchars($rekening['nomor']) ?></p>
+                                <?php if (!empty($rekening['atas_nama'])): ?>
+                                <p class="account-name">a.n. <?= htmlspecialchars($rekening['atas_nama']) ?></p>
+                                <?php endif; ?>
                             </div>
-                            <button class="copy-btn" onclick="copyToClipboard('3267 0105 1866 539')">
+                            <button class="copy-btn" onclick="copyToClipboard('<?= htmlspecialchars($rekening['nomor'], ENT_QUOTES) ?>')">
                                 <i class="fas fa-copy"></i>
                             </button>
                         </div>
-                        
-                        <div class="bank-item">
-                            <div class="bank-logo">
-                                <i class="fas fa-university" style="color: #28a745;"></i>
-                            </div>
-                            <div class="bank-details">
-                                <h4>DANA</h4>
-                                <p class="account-number">+62 815-3986-0169</p>
-                                <p class="account-name">a.n. Dio Rizky Pratama</p>
-                            </div>
-                            <button class="copy-btn" onclick="copyToClipboard('+62 815-3986-0169')">
-                                <i class="fas fa-copy"></i>
-                            </button>
-                        </div>
+                        <?php endforeach; ?>
                     </div>
                     
                     <div class="donation-steps">
@@ -2506,23 +2509,17 @@ try {
 
                     <div class="donation-notes">
                         <h4><i class="fas fa-info-circle"></i> Konfirmasi Infaq</h4>
-                        <p>Setelah melakukan transfer, kirimkan bukti transfer ke nomor WhatsApp berikut:</p>
+                        <p>Setelah melakukan transfer, kirimkan bukti transfer ke form berikut:</p>
+                <?php foreach ($donasi['narahubung'] as $kontak): ?>
                 <div class="contact-container">
-                    <span class="contact-label">Ikhwan:</span>
-                    <a href="https://wa.me/6281539860169?text=Assalamualaikum%2C%20saya%20ingin%20mengirim%20bukti%20transfer%20infaq%20madani" 
+                    <span class="contact-label"><?= htmlspecialchars($kontak['nama']) ?>:</span>
+                    <a href="<?= htmlspecialchars(donasi_wa_link($kontak['nomor'])) ?>" 
                        class="whatsapp-link" target="_blank">
-                        <i class="fab fa-whatsapp"></i>
-                        +62 815-3986-0169
+                        <!-- <i class="fab fa-whatsapp"></i> -->
+                        <?= htmlspecialchars(donasi_format_wa($kontak['nomor'])) ?>
                     </a>
                 </div>
-                <div class="contact-container">
-                    <span class="contact-label">Akhwat:</span>
-                    <a href="https://wa.me/6285269359166?text=Assalamualaikum%2C%20saya%20ingin%20mengirim%20bukti%20transfer%20infaq%20madani" 
-                       class="whatsapp-link" target="_blank">
-                        <i class="fab fa-whatsapp"></i>
-                        +62 852-6935-9166
-                    </a>
-                </div>
+                <?php endforeach; ?>
                     </div>
                 </div>
             </div>
