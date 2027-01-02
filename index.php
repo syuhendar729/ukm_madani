@@ -2242,9 +2242,9 @@ try {
                                 echo htmlspecialchars($excerpt);
                                 ?>
                             </p>
-                            <a href="berita-detail.php?slug=<?= $berita['slug'] ?>" class="read-more">
+                            <span class="read-more" aria-hidden="true">
                                 Baca Selengkapnya <i class="fas fa-arrow-right"></i>
-                            </a>
+                            </span>
                         </div>
                     </article>
                     <?php endforeach; ?>
@@ -2333,9 +2333,9 @@ try {
                                 echo htmlspecialchars($excerpt);
                                 ?>
                             </p>
-                            <a href="artikel-detail.php?slug=<?= $artikel['slug'] ?>" class="read-more">
+                            <span class="read-more" aria-hidden="true">
                                 Baca Artikel <i class="fas fa-arrow-right"></i>
-                            </a>
+                            </span>
                         </div>
                     </article>
                     <?php endforeach; ?>
